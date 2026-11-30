@@ -1,7 +1,7 @@
 -- BASIC line profiler.  Every byte BASIC reads from the program text tells us
 -- which line it is executing; the emulated time between two such reads is
 -- charged to the line of the first.  Only counts while a game is running
--- (from line 460, timer setup, to line 3740+, end of game).
+-- (from line 520, the main loop, to line 3740+, end of game).
 -- Env: P_PROG (program to RUN), P_BAS (its .BAS file, for line addresses),
 --      P_FRAMES, P_OUT (report file), P_SEED, P_LS (1 = fake LambdaSpeak)
 local function env(n, d) local v = os.getenv(n); if v == nil or v == "" then return d end; return v end
@@ -35,6 +35,12 @@ local function lineat(a)
   return NUMS[lo], a - STARTS[lo]
 end
 TIME, HITS = {}, {}
+-- game steps: the main loop calls GRA TEST (&BBF0) twice per step
+NTEST = 0
+TAPT = MEM:install_read_tap(0xBBF0, 0xBBF0, "test", function(offset, data, mask)
+  if ACTIVE and CPU.state["PC"].value == 0xBBF0 then NTEST = NTEST + 1 end
+  return data
+end)
 ACTIVE, LAST, LASTT, TOTAL = false, nil, nil, 0
 TAPP = MEM:install_read_tap(0x170, PEND, "prof", function(offset, data, mask)
   if CPU.state["PC"].value < 0xC000 then return data end
@@ -48,7 +54,7 @@ TAPP = MEM:install_read_tap(0x170, PEND, "prof", function(offset, data, mask)
   -- target); only token reads mean the line is executing
   if off >= 4 then
     if ln ~= LAST then HITS[ln] = (HITS[ln] or 0) + 1 end
-    if ln == 460 or ln == 470 then ACTIVE = true
+    if ln == 520 then ACTIVE = true                 -- the main loop (not the game set-up)
     elseif ln >= 3740 and ln <= 3810 then ACTIVE = false end
   end
   LAST, LASTT = ln, t
@@ -77,7 +83,7 @@ FN = emu.add_machine_frame_notifier(function()
     for ln, t in pairs(TIME) do rows[#rows + 1] = { ln, t } end
     table.sort(rows, function(a, b) return a[1] < b[1] end)
     local o = io.open(OUTF, "w")
-    o:write(string.format("total %.2f s in game\n", TOTAL))
+    o:write(string.format("total %.2f s in game, %d steps\n", TOTAL, NTEST // 2))
     for _, r in ipairs(rows) do o:write(string.format("%6d %9.3f %6.2f%% %8d\n", r[1], r[2], 100 * r[2] / TOTAL, HITS[r[1]] or 0)) end
     o:close()
     manager.machine:exit()

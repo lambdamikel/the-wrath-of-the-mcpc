@@ -7,15 +7,27 @@ written in 2021 in pure Locomotive BASIC 1.0 for the
 [#CPCRetroDev 2021](https://itch.io/jam/cpcretrodev2021) contest, where it
 **won the special prize for the Best AI**. In 2026 it got a bug fix, a
 twice as fast BASIC version and a Z80 machine-code version with four
-challenge levels.
+grid challenge levels.
 
-![Title screen](docs/title.png)
-![A game in the Z80 version: the MCPC's head materialises while you drive](docs/game.png)
+<p>
+<img src="docs/title.png" width="49%" alt="Title screen">
+<img src="docs/level4.png" width="49%" alt="A game at challenge level 4 in the Z80 version, the MCPC's head complete">
+</p>
 
-- Play: [`dsk/wrath.dsk`](dsk/wrath.dsk) (CPC 464 with disc drive, 664 or 6128)
-- itch.io page: <https://lambdamikel.itch.io/the-wrath-of-the-mcpc>
-- Contest entry: <https://itch.io/jam/cpcretrodev2021/rate/1254250>
-- The 2021 release as shipped: [`original/`](original/)
+## Downloads
+
+| file | what |
+|---|---|
+| **[wrath-2026.dsk](https://github.com/lambdamikel/the-wrath-of-the-mcpc/releases/download/2026/wrath-2026.dsk)** | the 2026 disc: Z80 and BASIC versions, see [below](#what-is-on-the-2026-disc) |
+| [wrathjoy-2021.dsk](https://github.com/lambdamikel/the-wrath-of-the-mcpc/releases/download/2021/wrathjoy-2021.dsk) | the 2021 disc: `WRATHJOY` (joystick) and `WRATH-LS` (LambdaSpeak) |
+| [wrathjoy-2021.cdt](https://github.com/lambdamikel/the-wrath-of-the-mcpc/releases/download/2021/wrathjoy-2021.cdt), [wrath-ls-2021.cdt](https://github.com/lambdamikel/the-wrath-of-the-mcpc/releases/download/2021/wrath-ls-2021.cdt) | the same on tape |
+| [wrath-contest-2021.dsk](https://github.com/lambdamikel/the-wrath-of-the-mcpc/releases/download/2021/wrath-contest-2021.dsk), [.cdt](https://github.com/lambdamikel/the-wrath-of-the-mcpc/releases/download/2021/wrath-contest-2021.cdt) | the version submitted to #CPCRetroDev 2021 (`WRATH`) |
+
+Put the disc in drive A of a CPC 464 with disc drive, a 664 or a 6128 (or
+any CPC emulator, or a Gotek) and type `RUN"WRATHZ80`. The 2021 files are
+also on the [itch.io page](https://lambdamikel.itch.io/the-wrath-of-the-mcpc),
+together with the manual; everything as released in 2021 is in
+[`original/`](original/).
 
 ## The game
 
@@ -53,7 +65,7 @@ on a LambdaSpeak 1.95, [III](https://github.com/lambdamikel/LambdaSpeak3)
 or [FS](https://github.com/lambdamikel/LambdaSpeak-FS) (`WRATH-LS.BAS`,
 26 November). The contest version is in `original/.../dsk/old/`.
 
-## What is on the disc
+## What is on the 2026 disc
 
 `RUN"` one of these:
 
@@ -84,17 +96,30 @@ a real CPC makes of the source. Re-tokenising the unmodified 2021 listing
 this way gives the original file back, byte for byte apart from BASIC's
 own variable type tags.
 
-### 1. The trace glitch: a race condition
+### 1. What was fixed: the trace glitch
 
 Now and then a point was missing from a trace, and a dot appeared
-somewhere else instead, in the bottom left corner of the screen.
+somewhere else instead, in the bottom left corner of the screen. Here it
+is in the 2021 game, running in MAME:
 
-Locomotive BASIC runs `EVERY`/`AFTER` event handlers **between any two
-statements** of the main program, and all variables are global. The head
-of the MCPC is drawn by a timer handler (`EVERY 20,3 GOSUB 1680`) that
-used `x` and `y` as scratch variables: `x=VAL(x$):y=VAL(y$)`. The main
-loop used the same names to pass the position of a trace point to its
-plot routine:
+![The 2021 game: a trace point of the MCPC lands in the corner, and its trace has a hole](docs/glitch.png)
+
+**How it was found.** The bot played the 2021 version for 10 minutes and
+a script looked at every screenshot for trace dots with no neighbour. They
+turned up as single dots near the bottom left corner, plotted at
+coordinates like (43,102), (44,98), (21,116) and (19,84). Those are not
+random: they are points of the MCPC head's DATA lines, unscaled, for example
+`44,98` in `DATA origin,,0,100,6,100,12,100,22,103,36,101,44,98`. Only the head timer reads those numbers, so the dots were
+trace points plotted with the head timer's coordinates. For every stray
+dot there was a hole in a trace on the same screen, where the point
+should have been.
+
+**What was wrong: a race condition.** Locomotive BASIC runs
+`EVERY`/`AFTER` event handlers **between any two statements** of the main
+program, and all variables are global. The head of the MCPC is drawn by a
+timer handler (`EVERY 20,3 GOSUB 1680`) that used `x` and `y` as scratch
+variables: `x=VAL(x$):y=VAL(y$)`. The main loop used the same names to
+pass the position of a trace point to its plot routine:
 
 ```
 800 x=x1:y=y1:c=1:GOSUB 1120      ' set the point to plot ...
@@ -102,17 +127,14 @@ plot routine:
 ```
 
 When the timer fired between line 800 and the `DI`, `PLOT` drew the trace
-point at a raw point of the head data, such as (43,102) or (21,116): in
-the bottom left corner, because the head handler scales and mirrors those
-values only afterwards. The real point went missing, and the AI's map
-marked the wrong cell. It happened rarely because a `RETURN` without `EI`
-kept interrupts off most of the time; the race was only open for a few
-statements after each `EI`.
-
-In simple terms: two parts of the program shared one notepad. The main
-loop wrote an address on it, turned away for a moment, the timer wrote
-its own address over it, and the main loop then delivered to the wrong
-address.
+point at the raw head coordinates (the handler scales and mirrors them
+only afterwards), the real point went missing, and the AI's map marked the
+wrong cell. It happened rarely because a `RETURN` without `EI` kept
+interrupts off most of the time; the race was only open for a few
+statements after each `EI`. In simple terms: two parts of the program
+shared one notepad. The main loop wrote an address on it and turned away
+for a moment, the timer wrote its own address over it, and the main loop
+delivered to the wrong address.
 
 The same sharing caused three less visible bugs. The second timer
 (colours, eyes, obstacles) placed obstacles itself through the same plot
@@ -123,14 +145,13 @@ obstacle could end up in the wrong map cell and the AI wouldn't see it.
 And the head timer's `t=REMAIN(3)` could hit the main loop's crash test
 `t=TEST(..):IF t=1 OR t=2`.
 
-The fix: the head handler uses its own variables (`hx`, `hy`, `hd`), and
-the timer only *requests* an obstacle (`ob=1`), which the main loop then
-places between two steps. Obstacles are entered into the map with their
-own values, so the AI's look-ahead stays its own. With no handler touching
-the main loop's variables any more, the `DI`/`EI` in the plot routine are
-gone too.
-
-Measured with the bot, about 6.5 minutes of play per run:
+**The fix.** The head handler uses its own variables (`hx`, `hy`, `hd`),
+and the timer only *requests* an obstacle (`ob=1`), which the main loop
+then places between two steps. Obstacles are entered into the map with
+their own values, so the AI's look-ahead stays its own. With no handler
+touching the main loop's variables any more, the `DI`/`EI` in the plot
+routine are gone too. Measured with the bot, about 6.5 minutes of play per
+run:
 
 | | games | stray dots at head coordinates |
 |---|---|---|
@@ -143,16 +164,40 @@ Measured with the bot, about 6.5 minutes of play per run:
 game-over screen. In the game there is the drone of the cell sounds and
 the effects.)
 
-### 2. Twice as fast in BASIC
+### 2. How the BASIC became twice as fast
 
-A profiler (`tools/profile.sh`) charges the emulated time between two
-reads of the program text to the BASIC line being read. In a game, 46% of
-the time went into the plot and map-update routine, 12% into the head
-timer, 8% into the AI's random-turn check and 7% into the key handling.
-Each statement costs about 0.5-3 ms; comment lines inside the loop cost
-about 3 ms per pass, and a trailing `REM` on an `IF` line costs time
-whenever the `IF` is false. The new version executes fewer statements for
-the same game:
+**Measure first.** A profiler (`tools/profile.sh`) watches every byte the
+BASIC interpreter reads from the program text, knows from that which line
+is running, and charges the emulated time to it. Each statement costs
+about 0.5-3 ms on a CPC; comment lines inside the loop cost about 3 ms per
+pass, and a trailing `REM` on an `IF` line costs time whenever the `IF` is
+false. About 40% of every game step went into the routine that plots a
+trace point and updates the AI's look-ahead maps:
+
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/profile-dark.svg">
+<img src="docs/profile-light.svg" alt="Milliseconds per game step by part of the program, 2021 code against the 2026 BASIC" width="100%">
+</picture>
+
+Milliseconds per game step, from the profiler: the 2021 code (`JOYFIX`,
+with only the bug fix) against the 2026 BASIC (`WRATHJOY`), same bot, same
+seed. The profiler counts everything from the start of the main loop to
+the crash, teleports and obstacles included, so its totals are a little
+higher than the steps per second measured between steps.
+
+| part of the program | 2021 code | 2026 BASIC |
+|---|---|---|
+| plot and map update | 122 ms | 69 ms |
+| move and crash test | 36 ms | 19 ms |
+| head timer and its DATA | 31 ms | 15 ms |
+| AI random turn | 28 ms | 6 ms |
+| keys | 28 ms | 13 ms |
+| eyes and colour timer | 24 ms | 11 ms |
+| AI steering | 11 ms | 9 ms |
+| obstacles | 6 ms | 5 ms |
+| **whole step** | **294 ms** | **152 ms** |
+
+**Then do less per step.** The rules of the game stay exactly the same:
 
 - The look-ahead distances can only be 1 or 2, so "set to *d* if empty or
   farther" becomes `=1` for *d*=1 and `IF ..=0 THEN ..=2` for *d*=2, with the
@@ -171,55 +216,76 @@ the same game:
   title head and the eyes are byte-identical in screen RAM to the
   string version.
 
-| | steps/s 2021 | steps/s now | free memory in a game |
-|---|---|---|---|
-| `WRATHJOY` | 3.61 | **7.64** | 1214 → 2419 bytes |
-| `WRATH-LS` | 3.40 | **7.10** | |
+`WRATHJOY` went from 3.61 to **7.64** steps per second, `WRATH-LS` from
+3.40 to **7.10**, and the free memory during a game from 1214 to 2419
+bytes. Everything moves twice as fast, so the game is harder; `JOYFIX` and
+`LSFIX` keep the 2021 pace.
 
-The game rules are unchanged, but everything moves twice as fast, so it
-is harder. `JOYFIX` and `LSFIX` keep the 2021 pace.
+### 3. How the Z80 version was made
 
-### 3. The Z80 version
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/speed-dark.svg">
+<img src="docs/speed-light.svg" alt="Game steps per second: 2021 BASIC 3.61, fixed 3.86, fast BASIC 7.64, Z80 levels 8.35, 12.52, 16.72, 25.06" width="100%">
+</picture>
 
-BASIC still does the intro, the story, the laser title, the music, the
-end screens and the LambdaSpeak setup. The game itself (the old BASIC
-lines 380-1250, both timer handlers, the teleport laser and the
-obstacles) is [`asm/wrath.asm`](asm/wrath.asm), about 4.4 KB at `&7800`,
-with its maps (5 x 1000 bytes) at `&9000`. BASIC loads it with
+**1. Split the work.** BASIC keeps what it does well and what has no
+speed problem: the intro, the story, the laser title, the music, the end
+screens and the LambdaSpeak setup. The game itself (the old BASIC lines
+380-1250, both timer handlers, the teleport laser and the obstacles)
+became [`asm/wrath.asm`](asm/wrath.asm), about 4.4 KB at `&7800`, with its
+maps (5 x 1000 bytes) at `&9000`. BASIC loads it with
 `MEMORY &77FF:LOAD"WRATHZ80.BIN",&7800`, starts a game with `CALL &7800`,
 and reads the result from `&7803` (1: the MCPC crashed, 2: you crashed,
-0: ESC). `&7804` holds the grid challenge level, so it survives `CLEAR`.
+0: ESC).
 
-![End of the story: choose the grid challenge level](docs/story.png)
+**2. Replace `EVERY` by one clocked loop.** The machine code has no
+interrupt handlers of its own. One loop wakes on every 300 Hz firmware
+tick (`HALT`), reads the firmware clock and does what is due, in a fixed
+order: a head segment every 20 frames (was `EVERY 20,3`), colours, eyes
+and the 5% obstacle chance every 30 frames (was `EVERY 30,2`), an obstacle
+cell every 3 frames, a game step every 6, 4, 3 or 2 frames. Nothing can
+interrupt anything halfway, so the race of section 1 cannot happen.
 
-- **Challenge levels.** The story ends with "Select grid challenge level
-  (1-4)"; the game-over prompt offers "1-4: once more at that level".
-  The levels are 8.3, 12.5, 16.7 and 25 steps per second (measured: 8.35,
-  12.52, 16.72, 25.06), level 1 being about the speed of the fast BASIC
-  version.
-- **No `EVERY`, no races.** One loop wakes on every 300 Hz firmware tick
-  (`HALT`), reads the firmware clock and does what is due, in a fixed
-  order: a head segment every 20 frames (was `EVERY 20,3`), colours, eyes
-  and the 5% obstacle chance every 30 frames (was `EVERY 30,2`), an
-  obstacle cell every 3 frames, a step every 6/4/3/2 frames. Nothing can
-  interrupt anything halfway.
-- **The same game.** Same rules and AI, same step sizes, dotted traces,
-  teleports with the XOR laser, growing obstacles, sounds and envelopes
-  (BASIC's `ENV`/`ENT` stay in force). Keys are read with `KM READ CHAR`,
-  which is what `INKEY$` reads: same key buffer, same joystick characters.
-  RND is a 16-bit xorshift; every `ROUND(RND(1)*n)` keeps its distribution.
-- **A pixel-identical head.** `tools/headx.sh` lets the CPC compute every
-  head segment with BASIC's own floating point (`*2.9`, rounding);
-  `tools/gen.py` turns that into a table. All 3424 head pixels the machine
-  code had drawn after 116 of 156 segments lie exactly on the head the
-  BASIC game draws.
-- **No stalls.** Obstacles appear one cell every 3 frames and the MCPC's
-  taunts go to the LambdaSpeak one character per tick, while the game
-  runs. Only the teleport laser pauses the game, as it always did.
+**3. Translate the BASIC, line by line.** The BASIC program is the
+specification: the same rules and AI (look-ahead maps, 5% random turns,
+emergency teleports), step sizes, dotted traces, teleports with the XOR
+laser, growing obstacles, and the same firmware calls for drawing, text
+and sound, so even BASIC's `ENV`/`ENT` envelopes stay in force. Keys come
+from `KM READ CHAR`, which is what `INKEY$` reads: same key buffer, same
+joystick characters. RND is a 16-bit xorshift; every `ROUND(RND(1)*n)`
+keeps its distribution.
 
-The longest pause between two steps is 0.07-0.15 s, depending on the
-level. In 13 minutes of long games, played by a bot that steers away from
-traces using the game's own map, no stray dot appeared.
+**4. Let the CPC compute the head.** The head's coordinates go through
+BASIC's floating point (`*2.9`, rounding to integers). Rather than
+re-implementing that, `tools/headx.sh` runs the head timer's arithmetic
+on the emulated CPC and prints every segment; `tools/gen.py` turns that
+into an assembler table. Checked: all 3424 head pixels the machine code had
+drawn after 116 of 156 segments lie exactly on the head the BASIC game
+draws.
+
+**5. Add the challenge levels.** `&7804` holds the level, so it survives
+BASIC's `CLEAR` when you play again. The story now ends with a choice,
+and so does the game-over screen:
+
+<p>
+<img src="docs/story.png" width="49%" alt="End of the story: Select grid challenge level (1-4)">
+<img src="docs/gameover.png" width="49%" alt="Game over: Or 1-4: once more at that level">
+</p>
+
+The four levels are 8.3, 12.5, 16.7 and 25 steps per second; level 1 is
+about the speed of the fast BASIC version.
+
+**6. Test it like the BASIC.** The same bot plays it, plus a second bot
+that reads the player's position and the game's own map from the
+emulated RAM and steers away from traces, so games last long enough to
+finish the head and grow the obstacles. Measured: 8.35, 12.52, 16.72 and
+25.06 steps per second, at most 0.07-0.15 s between two steps (only the
+teleport laser pauses the game, as it always did), no stray dot in 13
+minutes of long games, the intro and game-over music playing as in 2021
+(logged from the firmware's sound queue), and both versions running on a
+464 and a 6128.
+
+![A long game in the Z80 version](docs/game.png)
 
 ### 4. LambdaSpeak
 
@@ -258,7 +324,7 @@ speech was only checked with a simulated one that logs what it receives.
 | `asm/` | the Z80 game (`wrath.asm`), generated tables (`data.asm`), CPC-computed head (`head-cpc.txt`) |
 | `dsk/wrath.dsk` | the disc with all six programs |
 | `tools/` | build, emulator test bot, profiler, analysis scripts |
-| `docs/` | screenshots |
+| `docs/` | screenshots, charts, and the two profiles the chart is made from |
 
 `src/` is generated: `tools/patch.py` applies every change to the 2021
 listings in `original/basic/`, each edit checked against the line it
@@ -280,6 +346,8 @@ Pillow. Set their locations in `tools/local.sh` (see `tools/config.sh`).
                                # and stalls; isolated trace dots are counted
     tools/profile.sh dsk/wrath.dsk WRATHJOY build/WRATHJOY.BAS prof.txt
                                # time per BASIC line during games
+    python3 tools/charts.py docs/profile-2021.txt docs/profile-2026.txt
+                               # the README charts (SVG, light and dark)
 
 `tools/wrath.lua` has more test options (speed level, a bot that steers
 by the Z80 game's map, a simulated LambdaSpeak, sound logging); they are
