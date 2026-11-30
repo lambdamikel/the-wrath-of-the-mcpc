@@ -1,0 +1,12 @@
+Michael Wessel aka LambdaMikel: graphics, effects, music, AI, and gameplay programming. 
+
+The game and its plot is inspired by Disney's TRON movie and (Atari?)
+games, but avoids any reference to the movie and its characters for
+copyright reasons. 
+
+The game is different from existing TRON games in a number of aspects:
+- it has teleportation.
+- it is played on a torus and not on a grid
+- the MCPC is putting obstacles on the field
+- the grid racer lines are not solid, but dotted
+- etc. 

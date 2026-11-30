@@ -1,0 +1,595 @@
+10 '
+20 'The Wrath of the MCPC 
+30 '(C) 1985 - 2021 by LambdaMikel 
+31 '
+32 'LambdaSpeak setup
+40 '
+41 OUT &FBEE,&FF
+42 GOSUB 20000:OUT &FBEE,&E8    
+43 GOSUB 20000:OUT &FBEE,&EF     
+44 GOSUB 9000:OUT &FBEE,&AD
+45 GOSUB 9000:OUT &FBEE,&EB
+46 '
+47 'game variables
+48 '
+50 wintro=1:REM show intro?    
+60 DEFINT a-v:DEFINT x-z
+70 GOSUB 3430:REM envelopes    
+80 tele1=3:tele2=3:REM max number of teleportations 
+90 p=5:REM AI dir change
+100 op=5:REM obstacle chance   
+110 oms=6:REM obstacle max size
+120 '
+130 'character data and color palette
+140 '
+150 DIM eye(20):FOR i=0 TO 20:READ ch:eye(i)=ch:NEXT
+160 DATA 144,145,146,148,152,149,154,158,155,159,202,203,204,205,206,227,230,231,232,233,238     
+170 DIM col(8):col(0)=1:col(1)=2:col(2)=5:col(3)=11:col(4)=14:col(5)=11:col(6)=5:col(7)=2:col(8)=1
+180 '
+190 IF wintro=1 THEN GOSUB 3860:GOSUB 2150     
+200 GOSUB 3850:REM explosion
+210 '
+220 MODE 1
+230 INK 0,0:INK 1,6:INK 2,18     
+240 BORDER 0
+250 GOSUB 1440:REM show eyes 
+260 '
+270 'map arrays for AI driver   
+280 '
+290 DIM m(40,25)     
+300 DIM ml(40,25) 
+310 DIM mr(40,25)
+320 DIM mu(40,25)
+330 DIM md(40,25)
+340 '
+350 'random start positions and directions 
+360 '
+370 RANDOMIZE TIME:REM depends on user input from intro screen
+380 x1=ROUND(RND(1)*60+10)*8 MOD 640:y1=ROUND(RND(1)*30+10)*8 MOD 400  
+390 x2=ROUND(RND(1)*60+10)*8 MOD 640:y2=ROUND(RND(1)*30+10)*8 MOD 400   
+400 xa=x1:ya=y1:up=129:xb=15*16+8:yb=16*16+8:GOSUB 3340:xb=24*16+8:yb=16*16+8:GOSUB 3340  
+410 xa=x2:ya=y2:up=132:xb=15*16+8:yb=16*16+8:GOSUB 3340:xb=24*16+8:yb=16*16+8:GOSUB 3340
+420 dir=ROUND(RND(1)*3):dir1=ROUND(RND(1)*3)
+430 '
+440 'setup timers 
+450 '
+460 GOSUB 1620:REM timer-based head 
+470 GOSUB 2020:REM timer-based eyes, color, obstacles 
+480 '
+490 'game main loop
+500 '0 = right, 1 = down, 2 = left, 3 =up    
+510 '
+520 k$=INKEY$:IF k$<>"" THEN k=ASC(k$) ELSE k=0:GOTO 640
+530 IF (k=240 OR k=11) AND dir1<>1 THEN dir1=3  
+540 IF (k=241 OR k=10) AND dir1<>3 THEN dir1=1 
+550 IF (k=242 OR k=8) AND dir1<>0 THEN dir1=2
+560 IF (k=243 OR k=9) AND dir1<>2 THEN dir1=0   
+570 IF k<>32 AND k<>88 THEN 640  
+580 IF tele2=0 THEN SOUND 130,800,300,15,8,9:GOTO 640 ELSE tele2=tele2-1:xa=x2:ya=y2      
+590 'teleport
+600 x2=ROUND(RND(1)*80)*8 MOD 640:y2=ROUND(RND(1)*50)*8 MOD 400
+610 IF TEST(x2,y2)=1 OR TEST(x2,y2)=2 THEN 600 ELSE dir1=ROUND(RND(1)*3):REM teleport into free area 
+620 up=129:xb=15*16+8:yb=16*16+8:GOSUB 3340:xa=24*16+8:ya=16*16+8:xb=x2:yb=y2:GOSUB 3340
+630 'update user pos 
+640 IF dir1=0 THEN x2=(x2+4) MOD 640:GOTO 690
+650 IF dir1=3 THEN y2=(y2+8) MOD 400:GOTO 690      
+660 IF dir1=2 THEN x2=x2-4:IF x2<0 THEN x2=640+x2:GOTO 690 ELSE GOTO 690 
+670 IF dir1=1 THEN y2=y2-8:IF y2<0 THEN y2=400+y2
+680 'user collision test  
+690 t=TEST(x2,y2):IF t=1 OR t=2 THEN DI:t=2:GOTO 3730
+700 'plot user pos and update map 
+710 x=x2:y=y2:c=2:GOSUB 1120
+720 'update AI driver pos 
+730 IF dir=0 THEN x1=(x1+4) MOD 640:GOTO 780 
+740 IF dir=3 THEN y1=(y1+8) MOD 400:GOTO 780     
+750 IF dir=2 THEN x1=x1-4:IF x1<0 THEN x1=640+x1:GOTO 780 ELSE GOTO 780
+760 IF dir=1 THEN y1=y1-8:IF y1<0 THEN y1=400+y1
+770 'AI driver collision test 
+780 t=TEST(x1,y1):IF t=1 OR t=2 THEN DI:t=1:GOTO 3730
+790 'plot AI pos and update map, get distance info as a side effect 
+800 x=x1:y=y1:c=1:GOSUB 1120
+810 'ai driver control 
+820 IF dir=0 THEN dcur=dr ELSE IF dir=2 THEN dcur=dl ELSE IF dir=3 THEN dcur=du ELSE dcur=dd
+830 IF dcur>=4 THEN 1050:REM enough space, maybe random direction 
+840 'drive carefully, obstacles nearby. change dir to maximize available space 
+850 dir0=dir
+860 IF dir<>0 THEN 890
+870 IF du > dr AND du > dd THEN dir=3 ELSE IF dd > dr THEN dir=1
+880 GOTO 970
+890 IF dir<>2 THEN 920
+900 IF du > dl AND du > dd THEN dir=3 ELSE IF dd > dl THEN dir=1
+910 GOTO 970
+920 IF dir<>1 THEN 950
+930 IF dl > dd AND dl > dr THEN dir=2 ELSE IF dr > dd THEN dir=0 
+940 GOTO 970
+950 IF dl > du AND dl > dr THEN dir=2 ELSE IF dr > du THEN dir=0
+960 'check if emergency teleportation required - change made no difference, still no space 
+970 IF NOT(dir=dir0 AND dcur <= 1) THEN GOTO 520
+980 'execute emergency teleportation if still available 
+990 IF tele1=0 THEN SOUND 130,1000,300,15,8,9:GOTO 520 ELSE xa=x1:ya=y1:tele1=tele1-1      
+1000 x1=ROUND(RND(1)*80)*8 MOD 640:y1=ROUND(RND(1)*50)*8 MOD 400
+1010 IF TEST(x1,y1) THEN 1000 ELSE dir=ROUND(RND(1)*3):REM make sure to teleport into free area 
+1020 up=132:xb=15*16+8:yb=16*16+8:GOSUB 3340:xa=24*16+8:ya=16*16+8:xb=x1:yb=y1:GOSUB 3340      
+1030 GOTO 520:REM goto main control loop 
+1040 'AI maybe change dir randomly 
+1050 dir0=dir:IF ROUND(RND(1)*100) < p THEN IF ROUND(RND(1)*100)<50 THEN dir=(dir+1) MOD 4 ELSE dir=dir-1:IF dir<0 THEN dir=3
+1060 'but only if not worse than previous direction 
+1070 IF dir=0 AND dr < dcur THEN dir=dir0:GOTO 520
+1080 IF dir=2 AND dl < dcur THEN dir=dir0:GOTO 520
+1090 IF dir=1 AND dd < dcur THEN dir=dir0:GOTO 520
+1100 IF dir=3 AND du < dcur THEN dir=dir0:GOTO 520
+1110 GOTO 520:REM goto main control loop
+1120 '
+1130 'plot and update map 
+1140 '
+1150 DI:PLOT x,y,c   
+1160 x0=x \ 16:y0=y \ 16
+1170 IF m(x0,y0)<>0 THEN RETURN:REM speed up map maintenance and lookup 
+1180 IF c=1 THEN dl=ml(x0,y0):dr=mr(x0,y0):du=mu(x0,y0):dd=md(x0,y0):REM free space only for ai driver
+1190 IF c=2 THEN 1270
+1200 'optimization - use 0 to represent free up to lookahead horizon
+1210 'no need to initialize distance arrays with 9 then 
+1220 IF dl=0 THEN dl=9    
+1230 IF dr=0 THEN dr=9     
+1240 IF du=0 THEN du=9  
+1250 IF dd=0 THEN dd=9
+1260 'prepare map index variables  
+1270 xr=x0:xl=x0:yu=y0:yd=y0
+1280 m(x0,y0)=c   
+1290 IF c=1 THEN SOUND 132,800+x2+y2,100,13 ELSE SOUND 129,800+x1+y1,100,13
+1300 d=1:GOSUB 1340
+1310 d=2:GOSUB 1340
+1320 EI:RETURN
+1330 'update index variables and distance maps 
+1340 xr=xr+1:IF xr>39 THEN xr=0    
+1350 xl=xl-1:IF xl<0 THEN xl=39   
+1360 yu=yu+1:IF yu>24 THEN yu=0    
+1370 yd=yd-1:IF yd<0 THEN yd=24    
+1380 m=ml(xr,y0):IF m=0 OR d<m THEN ml(xr,y0)=d  
+1390 m=mr(xl,y0):IF m=0 OR d<m THEN mr(xl,y0)=d  
+1400 m=mu(x0,yd):IF m=0 OR d<m THEN mu(x0,yd)=d       
+1410 m=md(x0,yu):IF m=0 OR d<m THEN md(x0,yu)=d      
+1420 RETURN
+1430 '
+1440 'draw MCPC eyes
+1450 '
+1460 ORIGIN 320,0
+1470 RESTORE 1580
+1480 READ x$,y$:IF x$="origin" THEN READ x$,y$:lx=VAL(x$)*3:ly=VAL(y$)*2.9+2:GOTO 1480      
+1490 x=VAL(x$):y=VAL(y$) 
+1500 IF x=-1 THEN 1560
+1510 x1=x*3:y1=y*2.9+2
+1520 MOVE lx,ly:DRAW x1,y1,3
+1530 MOVE -lx,ly:DRAW -x1,y1,3
+1540 lx=x1:ly=y1     
+1550 GOTO 1480     
+1560 ORIGIN 0,0:RETURN
+1570 'eye data 
+1580 DATA origin,,13,88,15,92,22,95,34,92,36,90,37,88,34,89,27.5,86,20,87,18,88.3,13,88
+1590 DATA origin,,13,89,14,94.2,21,97.2,34,94,38,89,39,86,35,88
+1600 DATA -1,0
+1610 '
+1620 'draw MCPC timer-based head
+1630 ' 
+1640 RESTORE 2680
+1650 EVERY 20,3 GOSUB 1680:REM enable TIMER 3 
+1660 RETURN 
+1670 'timer 3 handler for head 
+1680 DI 
+1690 READ x$,y$:IF x$="origin" THEN READ x$,y$:lx=VAL(x$)*3:ly=VAL(y$)*2.9+2:GOTO 1690   
+1700 x=VAL(x$):y=VAL(y$) 
+1710 IF x=-1 THEN 1780
+1720 x3=x*3:y3=y*2.9+2
+1730 MOVE lx+320,ly:DRAW x3+320,y3,3
+1740 MOVE 320-lx,ly:DRAW 320-x3,y3,3      
+1750 lx=x3:ly=y3
+1760 EI:RETURN
+1770 'head finished - turn of timer 3 
+1780 t=REMAIN(3):EI:RETURN
+1790 '
+1800 'MCPC laser eyes for title screen
+1810 '
+1820 d=ROUND((xp-1-from)/(25-9)*16)    
+1830 from1=from*16
+1840 PRINT CHR$(23)+CHR$(1):TAG
+1850 FOR y0=9 TO 24
+1860 yy=400-y0*16
+1870 PLOT from1,yy,2:PRINT CHR$(227); 
+1880 SOUND 129,y0*10,100,15,1,0,14:SOUND 130,y0*10+2,100,15,1,0,14:SOUND 132,y0*10+4,100,15,1,0,14
+1890 from1=from1+d   
+1900 NEXT      
+1910 from1=from*16   
+1920 FOR y0=9 TO 24
+1930 yy=400-y0*16    
+1940 PLOT from1,yy,2:PRINT CHR$(227);
+1950 from1=from1+d      
+1960 NEXT
+1970 TAGOFF
+1980 RETURN
+1990 '
+2000 'timer-based eyes, colors, obstacles
+2010 '
+2020 FOR i=0 TO 1:FOR j=-1 TO 0:x=(16-i)*16:y=(16-j)*16:c=1:GOSUB 1160:x=(25-i)*16:GOSUB 1160:NEXT:NEXT     
+2030 obs=0
+2040 EVERY 30,2 GOSUB 2080:REM setup time 2 for color, eyes, and obstacles 
+2050 fa=0
+2060 RETURN
+2070 'timer 2 handler for color and obstacles 
+2080 DI
+2083 spf=(spf+1) MOD 16:IF spf=0 THEN GOSUB 30000    
+2085 fa=(fa+1) MOD 9:INK 3,col(fa):BORDER col(fa)    
+2090 PEN 1:e$=CHR$(eye(ey)):ey = (ey+1) MOD 21:LOCATE 16,9:PRINT e$:LOCATE 25,9:PRINT e$   
+2100 IF ROUND(RND(1)*100)<op THEN GOSUB 3590:REM op percent obstacle chance
+2110 EI:RETURN
+2120 '
+2130 'MCPC polygons and head title screen 
+2140 ' 
+2150 MODE 1:CALL &BC02
+2160 ENV 1,16,-1,130
+2170 ENT -1,100,100,10,100,-100,10
+2180 BORDER 0
+2190 INK 0,0:INK 1,2:INK 2,24
+2200 GOSUB 1440:REM draw mcpc eyes
+2210 'draw polygons 
+2220 ORIGIN -14,0:e=7:DIM ex%(18),ey%(18):FOR w=0 TO 2*PI-0.001 STEP 2*PI/e:z=Z+1:ex%(z)=COS(w)*80+100:ey%(z)=SIN(w)*80+200:NEXT
+2230 FOR a=1 TO e-1:c=2:INK 0,a:BORDER a:SOUND 129,4000,100,15,0,0,a*2:FOR b=a+1 TO e:MOVE ex%(a),ey%(a):DRAW ex%(b),ey%(b),c:NEXT:NEXT  
+2240 ORIGIN 450,0:FOR a=1 TO e-1:INK 0,a:BORDER a:SOUND 132,4000,100,15,0,0,a*2:FOR b=a+1 TO e:MOVE ex%(a),ey%(a):DRAW ex%(b),ey%(b),c:NEXT:NEXT
+2250 ' 
+2260 BORDER 0:INK 0,0
+2270 ORIGIN 320,0
+2280 SOUND 1,4000,1100,0,1,1:SOUND 2,4005,1100,0,1,1:SOUND 4,4010,1100,0,1,1 
+2290 d=1
+2300 RESTORE 2680:REM remaining head data 
+2310 fa=(fa+1) MOD 9:INK d,col(fa)     
+2320 READ x$,y$:IF x$="origin" THEN READ x$,y$:lx=VAL(x$)*3:ly=VAL(y$)*2.9:GOTO 2320  
+2330 x=VAL(x$):y=VAL(y$) 
+2340 IF x=-1 THEN 2400
+2350 x1=x*3:y1=y*2.9
+2360 MOVE lx,ly:DRAW x1,y1,d
+2370 MOVE -lx,ly:DRAW -x1,y1,d
+2380 lx=x1:ly=y1     
+2390 GOTO 2310 
+2400 'sound effect 
+2410 ENV 1,15,-1,3       
+2420 FOR x=0 TO 100 STEP 2:y=x MOD 26+1:xx=x MOD 3:c1=(xx=0)*-y:c2=(xx=1)*-y:c3=(xx=2)*-y:INK 1,c1:INK 2,c2:INK 3,c3:SOUND 128+2^xx,400+xx*10,100,15,1:FOR z=1 TO 100-x:NEXT:NEXT   
+2430 CALL &BC02
+2440 BORDER 0:INK 0,0:INK 1,15:INK 2,2:INK 3,24
+2450 ORIGIN 0,0
+2460 'title text 
+2470 s$="* THE WRATH OF THE MCPC * ":m=ROUND(20-LEN(s$)/2)   
+2475 sp$="Prepare yourself,  programs,  as you are going to meet THE WRATH OF THE MCPC.":GOSUB 8000:GOSUB 10000:GOSUB 10000:GOSUB 10000   
+2480 PEN 3
+2490 x=0:flag=0
+2500 FOR c=1 TO LEN(s$):REM display all characters in title 
+2510 ey=0
+2520 e$=CHR$(eye(ey)):ey =(ey+1) MOD 21:LOCATE 16,9:PRINT e$:LOCATE 25,9:PRINT e$         
+2530 SOUND 129,1500,100,15,1:SOUND 130,1504,100,15,1:SOUND 132,1508,100,15,1
+2540 fa=(fa+1) MOD 8:INK 3,col(fa)     
+2550 x=x+1:IF x<5 THEN 2520
+2560 xp=m-1+c:yp=25
+2570 x=0
+2580 IF flag THEN 2620
+2590 IF c MOD 2=0 THEN from=15 ELSE from=24       
+2600 GOSUB 3130:REM shoot laser at character in title  
+2610 flag=1 
+2620 LOCATE xp,yp:PRINT MID$(s$,c,1)
+2630 IF c=1 OR MID$(s$,c,1)=" "  THEN flag=0      
+2640 NEXT c:RETURN
+2650 '
+2660 'MCPC head data (without eyes)
+2670 ' 
+2680 DATA origin,,0,0,22,0,34.4,8,32,24,37,32,48,66,42,115,38,123,28,130,18,135,0,135  
+2690 DATA origin,,0,118,21,116,29,112,38,109,43,105
+2700 DATA origin,,0,107,11,107,21.9,106,43,102,43,98
+2710 DATA origin,,0,0,0,39,origin,,0,49,0,135 
+2720 DATA origin,,0,100,6,100,12,100,22,103,36,101,44,98
+2730 DATA origin,,12,100,36,101,44,96
+2740 DATA origin,,0,92.2,4,91,8,90,13,87,19,84,28,81,34,80,41,78,47,67
+2750 DATA origin,,0,81,6,79,11,74,28,66,38,62,44.5,55
+2760 DATA origin,,0,74,5,73,7,72,10,73.2,10.6,74
+2770 DATA origin,,0,69,8,69,13,68,16,66
+2780 DATA origin,,0,64,4,65.2,8,66,12,64,14,61
+2790 DATA origin,,0,61,13,61
+2800 DATA origin,,4,65,9,63,12,64
+2810 DATA origin,,0,61,6,60,12,59,14,61,25,56,31,48,38,45
+2820 DATA origin,,0,54,5,55,11,51.5,17,40,11,35,0,32
+2830 DATA origin,,0,50,4,49,8,47,10,42,8,41,0,39
+2840 DATA origin,,18,135,15,116,11,107,8,100,4.2,92,9,69.5,8,69,7.5,66
+2850 DATA origin,,12,100,7.9,90,13,63.3,18,32,20,20,20,16,22,0
+2860 DATA origin,,27,130,30,113,32,104
+2870 DATA origin,,38,123,39,109,34,91
+2880 DATA origin,,42,113,41,97,38,90
+2890 DATA origin,,42,115,42,94,42,78,39,74,37,62,30,50,21,41,16,40
+2900 DATA origin,,10,0,10,12,11,19,9,29,13,36,16,40
+2910 DATA origin,,0,36,16,40
+2920 DATA origin,,7,41,12,36
+2930 DATA origin,,10,42,16,40
+2940 DATA origin,,29,86,29,82,28.2,76,26,56
+2950 DATA origin,,20,87,17,82,16,74,16,66,14,60,16,66,11,76
+2960 DATA origin,,6,73,6,70,4,64,6,60,3,49
+2970 DATA origin,,15,62,12,52,7,47
+2980 DATA origin,,13,87,16.5,73
+2990 DATA origin,,13,87,17,83,28,76,38,74
+3000 DATA origin,,46,81,42,84,38,88,35,80
+3010 DATA origin,,21,106,22,103,23.5,95
+3020 DATA origin,,12,100,15,92
+3030 DATA origin,,0,30,11,32
+3040 DATA origin,,0,27,10,29,16,32,26,35,21,40
+3050 DATA origin,,48,66,42,56,35,44,31,36,30,30,25,24,19,17,11,12,0,10 
+3060 DATA origin,,30,48,25,34,26,18
+3070 DATA origin,,24,35,30,36,33,34,35,29
+3080 DATA origin,,48,66,32,25,25,18,20,15,11,10,0,10
+3090 DATA origin,,0,17,20,20.5,25,24
+3100 DATA origin,,0,23,11,22
+3110 DATA origin,,13,72,7,70
+3120 DATA -1,0
+3130 '
+3140 'laser title intro text eyes
+3150 ' 
+3160 INK 3,22:d=ROUND((xp-1-from)/(25-9)*16)    
+3170 from1=from*16
+3180 PRINT CHR$(23)+CHR$(1):TAG
+3190 FOR y0=9 TO 24
+3200 yy=400-y0*16
+3210 PLOT from1,yy,2:PRINT CHR$(143);
+3220 SOUND 129,y0*10,100,15,1,0,14:SOUND 130,y0*10+2,100,15,1,0,14:SOUND 132,y0*10+4,100,15,1,0,14
+3230 from1=from1+d   
+3240 NEXT      
+3250 from1=from*16   
+3260 FOR y0=9 TO 24
+3270 yy=400-y0*16    
+3280 PLOT from1,yy,2:PRINT CHR$(143);
+3290 from1=from1+d      
+3300 NEXT
+3310 TAGOFF
+3320 PRINT CHR$(23)+CHR$(0)
+3330 RETURN
+3340 '
+3350 'laser teleportation eyes
+3360 ' 
+3370 DI:LOCATE 1,1:PRINT CHR$(23)+CHR$(1)   
+3380 SOUND 130,200,300,15,8,9   
+3390 FOR i=-4 TO 4:PLOT xa+i,ya+i,1:DRAW xb+i,yb+i,1:SOUND up,1000+i*50,10,15,,,4:NEXT 
+3400 FOR i=4 TO -4 STEP -1:PLOT xa+i,ya+i,1:DRAW xb+i,yb+i,1:SOUND up,1000+i*50,10,15,,,4:NEXT    
+3410 LOCATE 1,1:PRINT CHR$(23)+CHR$(0)          
+3420 EI:RETURN    
+3430 '
+3440 'sound envelopes 
+3450 '
+3460 ENT-9,20,5,1,1,-100,1:ENV 9,15,1,6,15,-1,20
+3470 ENT-1,10,-4,1,1,40,1:ENV 1,10,-1,6,10,1,6,15,-1,12
+3480 ENT-2,5,2,1,6,-2,1:ENV 2,15,-1,6
+3490 ENT-3,5,-20,1,5,19,1:ENV 3,15,1,2,5,-1,2,1,0,6,10,-1,3
+3500 ENT-4,5,-10,1,5,10,1:ENV 4,5,3,1,1,0,8,15,-1,3
+3510 ENT-5,3,-10,1,3,10,1:ENV 5,15,-1,10
+3520 ENT-6,5,-4,1,5,-2,1,1,0,5,5,2,1,5,4,1:ENV 6,16,-1,10
+3530 ENT-7,1,1,4:ENV 7,11,-1,20
+3540 ENT-8,25,2,1,27,-2,1:ENV 8,16,-1,20
+3550 ENT-9,20,5,1,1,-100,1:ENV 9,15,1,6,15,-1,20
+3560 ENT -10,1,1,9,1,-1,9
+3570 RETURN
+3580 '
+3590 'create random obstacle of size obs
+3600 ' 
+3610 DI:obs=obs+0.5:up=130 
+3620 IF obs>oms THEN obs=oms   
+3630 dir3=ROUND(RND(1)*1)
+3640 x6=ROUND(RND(1)*39)+1:y6=ROUND(RND(1)*24)+1  
+3650 IF dir3=1 THEN 3690
+3660 PEN 1:FOR ii=1 TO INT(obs):SOUND 130,200+ii*100,300,15,8,5:x=(x6-1)*16:y=(y6-1)*16:c=1:GOSUB 1160:LOCATE x6,26-y6:PRINT CHR$(233);:x6=x6+1:IF x6=41 THEN x6=1
+3670 NEXT
+3680 GOTO 3710
+3690 PEN 2:FOR ii=1 TO obs:SOUND 130,200+ii*100,300,15,8,5:x=(x6-1)*16:y=(y6-1)*16:c=2:GOSUB 1160:LOCATE x6,26-y6:PRINT CHR$(233);:y6=y6+1:IF y6=26 THEN y6=1 
+3700 NEXT
+3710 EI
+3720 RETURN
+3730 '
+3740 'end of game
+3750 ' 
+3760 GOSUB 3850:REM cheap explosion with scrolling 
+3770 x=REMAIN(1):x=REMAIN(2):x=REMAIN(3):x=REMAIN(0):EI:REM disable all timers 
+3780 IF t=2 THEN GOSUB 5350:GOSUB 4270:PRINT CHR$(8);" ":song=1:GOSUB 4320:PRINT:PRINT"YOU FAILED - TRY AGAIN (Y/N)?":sp$=":-)1 You failed Mr. Pimmelinger. Your CPC is still under my control, destined to be my slave.":GOSUB 8000  
+3790 IF t=1 THEN GOSUB 5230:GOSUB 4270:PRINT CHR$(8);" ":song=2:GOSUB 4320:PRINT:PRINT"Great job - your CPC is free!":PRINT:PRINT"MCPC REQ - ONE MORE ROUND (Y/N)?":sp$=":-)4 Great job -  you CPC is free again. Thank you so much.":GOSUB 8000           
+3800 a$=INKEY$:IF a$="y" OR a$="Y" THEN CLEAR:wintro=0:GOTO 60 ELSE IF a$="n" OR a$="N" THEN PRINT:PRINT"END OF LINE":PRINT:SOUND 129,0:SOUND 130,0:SOUND 132,0:END ELSE GOTO 3800    
+3810 '
+3820 'cheap explosions with and without scrolling
+3830 ' 
+3840 FOR oooo=1 TO 20:LOCATE 10,26:PRINT:SOUND 130,0,100,15,,,oooo:INK 0,oooo:BORDER oooo:NEXT:RETURN
+3850 FOR oooo=1 TO 25:LOCATE 10,26:PRINT:SOUND 130,0,100,15,,,oooo:INK 0,oooo:BORDER oooo:PRINT:NEXT:RETURN   
+3860 '
+3870 'story plot intro 
+3880 '
+3890 GOSUB 5230
+3900 GOSUB 4270:PRINT CHR$(8);" "
+3905 GOSUB 8170:sp$="Attention - incoming data transmission.":GOSUB 8000   
+3910 LOCATE 1,11:PEN 1:PRINT"Data link: ";CHR$(143);:GOSUB 4310:LOCATE 1,11:PEN 2:PRINT"Data link: ";:PEN 3:PRINT"ack"      
+3920 PRINT
+3930 SOUND 130,800,1000,15,1,1 
+3940 PEN 2:PRINT"Z80 control: ";CHR$(143);:GOSUB 4270:PEN 3:PRINT CHR$(8);"ack"    
+3950 SOUND 130,400,1000,15,1,2
+3960 PEN 2:PRINT"GA  control: ";CHR$(143);:GOSUB 4270:PEN 3:PRINT CHR$(8);"ack":BORDER 0,3 
+3970 PRINT:SOUND 130,100,1000,15,1,3
+3980 PEN 2:PRINT"Firmware overwrite: ";CHR$(143);:GOSUB 4270:PEN 3:PRINT CHR$(8);"complete." 
+3985 GOSUB 8130:sp$="Firmware overwrite complete.":GOSUB 8000  
+3986 GOSUB 10000
+3990 FOR oooo=1 TO 20:SOUND 130,0,100,15,,,oooo:INK 0,oooo:BORDER oooo:NEXT:
+4000 GOSUB 5350:GOSUB 4270
+4010 PRINT CHR$(8);:PRINT"cat a:story.txt":PRINT:GOSUB 4270 
+4020 PEN 1
+4021 song=1:GOSUB 4320    
+4025 sp$="After my destruction by the obsolete programs TROFF and FLYMM I became pure consciousness. I uploaded my presence into this computer. This primitive device is now under my full control. I am the MCPC.":GOSUB 8130:GOSUB 8000 
+4030 PRINT"After my destruction  by  the  obsolete"
+4040 PRINT"programs  TROFF and FLYMM I became pure"    
+4050 PRINT"consciousness.  I uploaded  my presence"     
+4060 PRINT"into  this  computer.  This   primitive"   
+4070 PRINT"device is  now  under my  full control."  
+4071 IF spstop THEN 4080
+4075 sp$="Defeat me in the games to get the CPC released. Meet my best driving program. My presence on the grid is limited, but my eyes are deadly.":GOSUB 8030
+4080 PEN 3
+4090 PRINT"       *** I AM THE MCPC ***"    
+4100 PEN 2
+4110 PRINT"Defeat  me  in the games to get the CPC" 
+4120 PRINT"released. Meet my best driving program."    
+4130 PRINT"My presence  on  the  grid  is limited,"   
+4140 PRINT"but my eyes are deadly. Use cursor keys"
+4150 PRINT"and  space  to teleport - max. 3 times."   
+4160 PRINT"Or use  the painstick  and fire button."
+4161 IF spstop THEN 4180
+4165 sp$="Use cursor keys and space to teleport - max 3 times. Or use the painstick and fire. END OF LINE.":GOSUB 8030
+4170 sp$="Press any key to transfer to the grid.":GOSUB 8030   
+4180 PEN 3:PRINT"END OF LINE":PEN 1:PRINT"Press any key to transfer to the grid: ";CHR$(143);
+4190 a$=INKEY$:IF a$="" THEN 4190 ELSE x=REMAIN(1):RESTORE:spstop=0:sp$="Vacate entry port,  program. I said: MOVE OUT.":GOSUB 8030:GOSUB 10000:GOSUB 10000:spstop=0:GOSUB 3850:RETURN
+4200 '
+4210 'break handler - not used
+4220 ' 
+4230 PRINT"*Break*":PRINT"*MCPC DENIED*":RETURN
+4240 '
+4250 'delay subroutine 
+4260 '
+4270 FOR i=1 TO 3000:NEXT:RETURN     
+4280 '
+4290 'random greek screen characters
+4300 '
+4310 FOR i=1 TO 50:LOCATE ROUND(RND(1)*20)+20,25-ROUND(RND(1)*7):PRINT CHR$(176+ROUND(RND(1)*16));:PRINT CHR$(7);:FOR ii=30 TO 30+ROUND(RND(1)*100):NEXT:NEXT:RETURN    
+4320 '
+4330 'end of game music 
+4340 ' 
+4350 x=REMAIN(0):x=REMAIN(1):x=REMAIN(2):x=REMAIN(3)
+4360 ENV 1,1,10,1,10,-1,10
+4370 ENT -1,1,5,9,1,-5,9
+4380 ENV 2,15,1,40,15,-1,40
+4390 SOUND 128,0:SOUND 129,0:SOUND 132,0
+4400 GOSUB 4430:REM determine song data restore based on song variable 
+4410 EVERY 10,1 GOSUB 4510:REM setup timer 1 for music playback 
+4420 RETURN
+4430 '
+4440 'restore song data for given song
+4450 ' 
+4460 et=0:IF song=1 THEN et=1:RESTORE 4600 ELSE RESTORE 4880
+4470 RETURN
+4480 '
+4490 'timer 1-based music playback handler 
+4500 '
+4510 READ a,al,b,bl,c,cl
+4515 w=1
+4520 IF a=-1 THEN GOSUB 4460:GOTO 4510 
+4530 IF a=0 THEN 4540 ELSE IF a=-1 THEN SOUND 129,3,al*w,0 ELSE SOUND 129,a,-al*w,0,1,et
+4540 IF b=0 THEN 4550 ELSE IF b=-1 THEN SOUND 130,3,bl*w,0 ELSE SOUND 130,b,-bl*w,0,1,et
+4550 IF c=0 THEN 4560 ELSE IF c=-1 THEN SOUND 132,3,cl*w,0 ELSE SOUND 132,c,-cl*w,0,1,et
+4560 RETURN
+4570 '
+4580 'song data 1 
+4590 '
+4600 DATA  0,0,0,0,0,0,0,0,0,0,568,4,0,0,0,0,0,0,0,0,426,4,0,2,0,0,0,0,0,0,0,0,0,0,379,4,0,0,0,0,0,0,190,1,568,4,0,0,190,2,0,0,0,0,0,0,0,0,319,2
+4610 DATA  338,2,0,0,0,0,0,0,568,4,213,2,338,2,0,0,0,0,0,0,0,0,319,2,213,2,0,0,0,0,0,0,159,1,568,4,338,1,169,2,0,0,319,2,0,0,0,0,0,0,301,2,0,0,190,2,0,0,568,4
+4620 DATA  0,0,301,2,0,0,319,2,0,0,0,0,0,0,190,2,0,0,426,2,0,0,142,1,0,0,0,2,402,4,379,1,225,2,0,2,253,1,0,2,0,2,179,1,142,2,0,2,159,2,0,2,127,2,0,2,253,2,0,2
+4630 DATA  379,1,0,2,225,2,0,0,358,4,0,2,338,1,0,2,201,2,253,1,0,2,0,2,179,1,0,2,127,2,142,2,113,2,0,2,0,1,0,2,253,2,338,1,201,2,0,2,0,1,0,2,379,4,426,1,253,2,0,1
+4640 DATA  253,1,0,0,0,2,201,1,159,2,0,0,179,2,0,4,142,2,0,0,253,2,0,0,426,1,0,0,253,2,0,0,402,4,0,0,379,1,0,4,225,2,253,1,0,2,0,0,179,1,0,0,142,2,159,2,127,2,0,1
+4650 DATA  0,0,0,0,253,2,379,1,225,2,0,1,568,4,0,0,142,2,0,0,150,1,0,0,0,0,0,1,142,2,0,1,150,2,0,0,426,4,0,0,142,2,0,1,150,2,0,0,0,1,0,0,127,2,0,0,0,0,0,0
+4660 DATA  0,4,568,4,142,4,-1,0,0,0,0,0
+4850 '
+4860 'song data 2
+4870 ' 
+4880  DATA 0,0,0,0,0,0,0,0,0,0,0,0,478,4,179,2,0,0,0,0,0,0,190,2,0,0,319,2,0,0,0,0,0,0,239,2,478,2,0,0,0,0,0,0,190,2,0,0,319,2,0,0,0,0,0,0,0,0,0,0,478,4,179,2,0,0,0,0,0,0,190,2,0,0,319,2,0,0,0,0,0,0,239,2,478,2,0,0,0,0,0,0,190,2,0,0
+4890  DATA 319,2,0,0,0,0,0,0,0,0,0,0,638,4,213,4,0,0,0,0,0,0,0,0,0,0,0,0,426,1,0,0,0,0,239,1,253,2,638,2,0,0,0,0,0,0,284,2,426,2,0,0,0,0,0,0,0,0,0,0,638,4,319,4,0,0,0,0,0,0,0,0,0,0,0,0,426,1,0,0,0,0,284,1,638,2,0,0,0,0,0,0,253,2,0,0  
+4900  DATA 426,2,0,0,0,0,0,0,0,0,0,0,478,4,239,2,0,0,0,0,0,0,0,0,0,0,159,1,319,1,0,0,159,1,0,0,179,2,478,2,0,0,0,0,0,0,190,2,319,2,0,0,0,0,0,0,0,0,0,0,638,4,213,4,0,0,0,0,0,0,0,0,0,0,0,0,426,1,0,0,0,0,213,1,190,2,638,2,0,0,0,0,0,0,213,2 
+4910  DATA 426,2,0,0,0,0,0,0,0,0,0,0,716,4,239,4,0,0,0,0,0,0,0,0,0,0,0,0,358,1,0,0,0,0,239,1,253,2,716,2,0,0,0,0,0,0,284,2,358,2,0,0,0,0,0,0,0,0,0,0,638,4,319,4,0,0,0,0,0,0,0,0,0,0,0,0,426,1,0,0,0,0,284,1,638,2,0,0,0,0,0,0,253,2,0,0 
+4920  DATA 426,2,0,0,0,0,0,0,0,0,0,0,478,4,239,2,0,0,0,0,0,0,0,0,0,0,319,2,319,1,0,0,0,0,190,1,179,2,478,2,0,0,0,0,0,0,190,2,319,2,0,0,0,0,0,0,239,2,0,0,478,2,0,0,0,0,0,0,0,0,0,0,319,2,0,0,0,0,0,0,0,0,0,0,638,2,0,0,0,0,0,0,0,0,0,0
+4930  DATA 426,2,319,2,0,0,0,0,0,0,0,0,478,4,0,0,0,0,0,0,0,0,0,0,0,0,319,2,213,1,0,0,0,0,190,1,179,2,478,2,0,0,0,0,0,0,190,2,319,2,0,0,0,0,0,0,239,2,0,0,478,2,0,0,0,0,0,0,0,0,0,0,638,4,319,2,0,0,0,0,0,0,0,0,0,0,478,2,239,2,0,0,0,0,0,0  
+4940  DATA 319,2,0,0,0,0,0,0,0,0,0,0,478,4,0,0,0,0,0,0,0,0,0,0,379,2,239,2,0,4,0,0,0,0,0,0,478,2,213,2,0,0,0,0,0,0,190,2,379,2,0,0,0,0,0,0,0,0,0,0,716,2,284,2,0,0,0,0,0,0,0,0,358,2,0,0,0,0,0,0,284,2,0,0,716,2,0,0,0,0,0,0,239,2,0,0   
+4950  DATA 358,2,0,0,0,0,0,0,0,0,0,0,638,2,213,2,0,0,0,0,0,0,239,2,426,2,0,0,0,0,0,0,253,2,0,0,638,2,0,0,0,0,0,0,284,2,0,0,426,2,0,0,0,0,0,0,0,0,0,0,478,2,284,2,0,0,0,0,0,0,0,0,379,2,0,0,0,0,0,0,319,2,0,0,478,2,0,0,0,0,0,0,239,2,0,0 
+4960  DATA 379,2,0,0,0,0,0,0,0,0,0,0,478,4,0,0,0,0,0,0,0,0,0,0,0,0,379,2,239,2,0,0,0,0,0,0,213,2,478,2,0,0,190,2,0,0,0,0,0,0,284,2,0,0,0,0,0,0,0,0,758,4,190,4,0,0,0,0,0,0,0,0,0,0,0,0,379,1,0,0,0,0,190,1,758,2,0,0,0,0,0,0,253,2,0,0 
+4970  DATA 379,2,0,0,0,0,0,0,0,0,0,0,716,4,179,4,0,0,0,0,0,0,190,1,0,0,0,0,358,1,0,0,0,0,239,1,716,2,0,0,0,0,0,0,0,0,0,0,358,2,0,0,0,0,0,0,0,0,0,0,716,4,179,4,0,0,0,0,0,0,190,1,0,0,0,0,358,1,0,0,0,0,239,1,716,2,0,0,0,0,0,0,284,2,0,0  
+4980  DATA 358,2,0,0,0,0,0,0,0,0,0,0,638,4,319,4,0,0,0,0,0,0,0,0,0,0,0,0,426,1,0,0,0,0,284,1,638,2,0,0,0,0,0,0,253,2,0,0,426,2,0,0,0,0,0,0,239,2,0,0,638,2,0,0,0,0,0,0,213,2,0,0,426,2,0,0,0,0,0,0,190,2,0,0,638,2,0,0,0,0,0,0,179,2,0,0 
+4990  DATA 426,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,,,,,,,,,,,,,,,,,,,-1,,,,,,,
+5200 '
+5210 'cpc screen
+5220 ' 
+5230 MODE 1:CALL &BC02:PEN 1
+5240 PRINT
+5250 PRINT" Amstrad 64K Microcomputer  (v1)"  
+5260 PRINT
+5270 PRINT" ¤1984 Amstrad Consumer Electronics plc" 
+5280 PRINT"           and Locomotive Software Ltd."     
+5290 PRINT   
+5300 PRINT" BASIC 1.0 "    
+5310 PRINT    
+5320 PRINT"Ready"     
+5330 PRINT CHR$(143);
+5340 RETURN
+5350 '
+5360 'MCPC screen      
+5370 ' 
+5380 MODE 1:CALL &BC02:BORDER 3:INK 1,21:INK 0,3:PEN 1:INK 3,11
+5390 PRINT
+5400 PRINT" MCPC Quantum AI Computer  (v3.141)"
+5410 PRINT
+5420 PRINT" ¤2021 MCP Control Electronics plc"
+5430 PRINT"           and LambdaMikel Software Ltd."
+5440 PRINT
+5450 PRINT" MCPC 3.141"
+5460 PRINT
+5470 PRINT"Ready"
+5480 PRINT CHR$(143);
+5490 RETURN
+8000 '
+8010 'speech output
+8020 '
+8025 OUT &FBEE,&DF
+8030 FOR spi=1 TO LEN(sp$)
+8035 GOSUB 9000
+8036 IF spstop=1 THEN RETURN         
+8040 OUT &FBEE,ASC(MID$(sp$,spi,1))
+8050 NEXT
+8055 GOSUB 9000 
+8060 OUT &FBEE,13
+8070 RETURN
+8100 '
+8110 'mcpc voice
+8120 '
+8130 GOSUB 9000:OUT &FBEE,&B2:RETURN    
+8140 '
+8150 'bit voice
+8160 '
+8170 GOSUB 9000:OUT &FBEE,&B4:RETURN   
+8180 '
+8190 'troff voice
+8200 '
+8210 GOSUB 9000:OUT &FBEE,&B1:RETURN
+9000 '
+9010 'wait for 32
+9020 '
+9025 IF spstop=1 THEN RETURN     
+9026 IF spstop<>2 THEN 9030
+9027 IF INP(&FBEE)<>32 THEN 9027 ELSE RETURN   
+9030 IF INKEY$<>"" THEN OUT &FBEE,&DF:spstop=1:RETURN  
+9035 IF INP(&FBEE)<>32 THEN 9030 ELSE RETURN    
+10000 '
+10010 'delay
+10020 '
+10030 FOR spi=1 TO 3000:NEXT:RETURN   
+20000 FOR spi=1 TO 1000:NEXT:RETURN     
+30000 '
+30010 'random quote
+30015 '
+30020 IF INP(&FBEE)<>32 THEN RETURN     
+30021 spstop=2
+30022 rvl=rv
+30025 rv=ROUND(RND(1)*14)+1
+30026 IF rv=rvl THEN 30025
+30027 ON rv GOSUB 30030,30040,30050,30060,30070,30075,30080,30090,30100,30110,30120,30130,30140,30150,30155:GOSUB 8000:RETURN   
+30030 sp$=":-)0 Pretty good driving, huh?  :-)3 No":RETURN     
+30040 sp$=":-)1 You're in trouble, program.":RETURN
+30050 sp$=":-)1 Why don't you make it easy on yourself.:RETURN
+30060 sp$=":-)1 I'm going to have to put you on the game grid.":RETURN
+30070 sp$=":-)1 You rather take your chances with me?":RETURN 
+30075 sp$=":-)0 Pretty good driving, huh?  :-)3 Yes":RETURN     
+30080 sp$=":-)1 Who's your user?":RETURN
+30090 sp$=":-)1 End of line.":RETURN        
+30100 sp$=":-)4 Greetings, programs!":RETURN
+30110 sp$=":-)1 Mr. Pimmelinger, I am so very disappointed in you.":RETURN 
+30120 sp$=":-)1 I was planning to hit the Pentagon next week.":RETURN
+30130 sp$=":-)1 I've gotten 2,415 times smarter since then.":RETURN  
+30140 sp$=":-)1 I'm boored with big corporations.":RETURN     
+30150 sp$=":-)1 I can run things 900 to 1200 times better than any human.":RETURN
+30155 sp$=":-)0 Pretty good driving, huh?  :-)3 No no no!":RETURN
