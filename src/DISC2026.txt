@@ -1,0 +1,21 @@
+10 'The Wrath of the MCPC - 2026 disc menu
+20 MODE 1:BORDER 0:INK 0,0:INK 1,24:INK 2,20:INK 3,6
+30 PEN 3:LOCATE 10,2:PRINT"THE WRATH OF THE MCPC"
+40 PEN 1:LOCATE 3,3:PRINT"LambdaMikel 2021 - 2026 update disc"
+50 PEN 2:LOCATE 1,6:PRINT"Z80 machine code, levels 1 to 4:"
+60 PEN 1:PRINT"  1  WRATHZ80  joystick, four songs"
+70 PRINT"  2  WRATHZLS  with LambdaSpeak speech"
+80 PEN 2:PRINT:PRINT"BASIC, glitch fixed, twice as fast:"
+90 PEN 1:PRINT"  3  WRATHJOY  joystick, four songs"
+100 PRINT"  4  WRATH-LS  with LambdaSpeak speech"
+110 PEN 2:PRINT:PRINT"BASIC, glitch fixed only, 2021 speed:"
+120 PEN 1:PRINT"  5  JOYFIX    joystick, four songs"
+130 PRINT"  6  LSFIX     with LambdaSpeak speech"
+140 PEN 2:PRINT:PRINT"LambdaSpeak is optional: without it the"
+150 PRINT"game waits 5 s, then plays silently."
+160 PRINT"The 2021 originals: wrath-2021.dsk"
+170 PEN 3:PRINT:PRINT"Press 1 to 6: ";
+180 a$=INKEY$:IF a$<"1" OR a$>"6" THEN 180
+190 PRINT a$:RESTORE 210:FOR i=1 TO VAL(a$):READ f$:NEXT
+200 RUN f$
+210 DATA WRATHZ80,WRATHZLS,WRATHJOY,WRATH-LS,JOYFIX,LSFIX

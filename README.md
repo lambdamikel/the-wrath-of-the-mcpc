@@ -18,16 +18,22 @@ grid challenge levels.
 
 | file | what |
 |---|---|
-| **[wrath-2026.dsk](https://github.com/lambdamikel/the-wrath-of-the-mcpc/releases/download/2026/wrath-2026.dsk)** | the 2026 disc: Z80 and BASIC versions, see [below](#what-is-on-the-2026-disc) |
-| [wrathjoy-2021.dsk](https://github.com/lambdamikel/the-wrath-of-the-mcpc/releases/download/2021/wrathjoy-2021.dsk) | the 2021 disc: `WRATHJOY` (joystick) and `WRATH-LS` (LambdaSpeak) |
-| [wrathjoy-2021.cdt](https://github.com/lambdamikel/the-wrath-of-the-mcpc/releases/download/2021/wrathjoy-2021.cdt), [wrath-ls-2021.cdt](https://github.com/lambdamikel/the-wrath-of-the-mcpc/releases/download/2021/wrath-ls-2021.cdt) | the same on tape |
-| [wrath-contest-2021.dsk](https://github.com/lambdamikel/the-wrath-of-the-mcpc/releases/download/2021/wrath-contest-2021.dsk), [.cdt](https://github.com/lambdamikel/the-wrath-of-the-mcpc/releases/download/2021/wrath-contest-2021.cdt) | the version submitted to #CPCRetroDev 2021 (`WRATH`) |
+| **[wrath-2026.dsk](https://github.com/lambdamikel/the-wrath-of-the-mcpc/releases/download/2026/wrath-2026.dsk)** | the 2026 versions: Z80, fast BASIC and fix-only, see [below](#what-is-on-the-2026-disc) |
+| **[wrath-2021.dsk](https://github.com/lambdamikel/the-wrath-of-the-mcpc/releases/download/2026/wrath-2021.dsk)** | the three 2021 originals on one disc: `WRATH` (the #CPCRetroDev entry), `WRATHJOY` (joystick), `WRATH-LS` (LambdaSpeak) |
+| [2021 release](https://github.com/lambdamikel/the-wrath-of-the-mcpc/releases/tag/2021) | the 2021 files as they were released, discs and tapes |
 
-Put the disc in drive A of a CPC 464 with disc drive, a 664 or a 6128 (or
-any CPC emulator, or a Gotek) and type `RUN"WRATHZ80`. The 2021 files are
-also on the [itch.io page](https://lambdamikel.itch.io/the-wrath-of-the-mcpc),
-together with the manual; everything as released in 2021 is in
-[`original/`](original/).
+All versions together need 236 KB, more than the 178 KB of a CPC disc, so
+they come on two discs. Put one in drive A of a CPC 464 with disc drive, a
+664 or a 6128 (or any CPC emulator, or a Gotek) and type `RUN"DISC` for a
+menu, or `RUN"WRATHZ80` to start the Z80 version straight away. The
+manual and the 2021 files are also on the
+[itch.io page](https://lambdamikel.itch.io/the-wrath-of-the-mcpc); everything
+as released in 2021 is in [`original/`](original/).
+
+<p>
+<img src="docs/menu-2026.png" width="49%" alt="The menu of the 2026 disc">
+<img src="docs/menu-2021.png" width="49%" alt="The menu of the 2021 disc">
+</p>
 
 ## The game
 
@@ -67,7 +73,7 @@ or [FS](https://github.com/lambdamikel/LambdaSpeak-FS) (`WRATH-LS.BAS`,
 
 ## What is on the 2026 disc
 
-`RUN"` one of these:
+`RUN"DISC` for the menu, or `RUN"` one of these:
 
 | program | |
 |---|---|
@@ -81,6 +87,9 @@ or [FS](https://github.com/lambdamikel/LambdaSpeak-FS) (`WRATH-LS.BAS`,
 `WRATHZ80.BIN` is the machine code the two Z80 loaders use. The
 LambdaSpeak versions now also run without a LambdaSpeak: they wait up to
 5 seconds for it at start (any key skips the wait), then play silently.
+`wrath-2021.dsk` holds the 2021 `WRATH.BAS`, `WRATHJOY.BAS` and
+`WRATH-LS.BAS` unchanged, with their trace glitch; the 2021 `WRATH-LS`
+still needs a LambdaSpeak (or a key press at every speech pause).
 
 ## The 2026 update
 
@@ -319,10 +328,10 @@ speech was only checked with a simulated one that logs what it receives.
 | | |
 |---|---|
 | `original/THE_WRATH_OF_THE_MCPC/` | the 2021 release: DSK and CDT images (contest version in `old/`), manual, screenshots, video, GPL source listing |
-| `original/basic/` | the 2021 `WRATHJOY.BAS` and `WRATH-LS.BAS` from the disc, and their listings |
-| `src/` | the 2026 BASIC listings (`fixonly/`: the bug fix alone) |
+| `original/basic/` | the 2021 `WRATH.BAS` (contest), `WRATHJOY.BAS` and `WRATH-LS.BAS` from the discs, and their listings |
+| `src/` | the 2026 BASIC listings (`fixonly/`: the bug fix alone), the two disc menus |
 | `asm/` | the Z80 game (`wrath.asm`), generated tables (`data.asm`), CPC-computed head (`head-cpc.txt`) |
-| `dsk/wrath.dsk` | the disc with all six programs |
+| `dsk/` | `wrath-2026.dsk` and `wrath-2021.dsk` |
 | `tools/` | build, emulator test bot, profiler, analysis scripts |
 | `docs/` | screenshots, charts, and the two profiles the chart is made from |
 
@@ -340,15 +349,17 @@ Pillow. Set their locations in `tools/local.sh` (see `tools/config.sh`).
 
     python3 tools/patch.py     # original/basic/*.txt -> src/
     tools/build.sh             # tables, assemble, tokenise on an emulated CPC 464,
-                               # list back and compare, make dsk/wrath.dsk
-    tools/run.sh dsk/wrath.dsk WRATHZ80 out 30000
+                               # list back and compare, make dsk/wrath-2026.dsk and
+                               # dsk/wrath-2021.dsk
+    tools/run.sh dsk/wrath-2026.dsk WRATHZ80 out 30000
                                # the bot plays 10 minutes; out/speed.txt has steps/s
                                # and stalls; isolated trace dots are counted
-    tools/profile.sh dsk/wrath.dsk WRATHJOY build/WRATHJOY.BAS prof.txt
+    tools/profile.sh dsk/wrath-2026.dsk WRATHJOY build/WRATHJOY.BAS prof.txt
                                # time per BASIC line during games
     python3 tools/charts.py docs/profile-2021.txt docs/profile-2026.txt
                                # the README charts (SVG, light and dark)
 
+`tools/menutest.lua` checks that each menu entry loads the right program.
 `tools/wrath.lua` has more test options (speed level, a bot that steers
 by the Z80 game's map, a simulated LambdaSpeak, sound logging); they are
 described at its top.
